@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.DS_Store
+# per-machine / runtime state lives outside the repo (~/.local/state/sog, ~/.config/sog)
+vendor/

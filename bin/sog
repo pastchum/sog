@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# sog — entrypoint. Resolves its own location through symlinks so it works from ~/.local/bin.
+set -euo pipefail
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do
+  dir="$(cd -P "$(dirname "$src")" && pwd)"; src="$(readlink "$src")"
+  [[ "$src" != /* ]] && src="$dir/$src"
+done
+export SOG_HOME="${SOG_HOME:-$(cd -P "$(dirname "$src")/.." && pwd)}"
+PY="${SOG_PYTHON:-$(command -v python3 || command -v python)}"
+exec "$PY" "$SOG_HOME/lib/sog/cli.py" "$@"

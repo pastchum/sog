@@ -1,0 +1,51 @@
+{
+  "_doc": "How sog launches each coding agent headless. Edit flags here when a CLI changes; nothing else in sog hardcodes them. modes: readonly = may read/search only; exec = may run commands but must not edit; write = may edit. yolo = flags for `sog yolo <agent>` interactive sessions. {model} in model_args is replaced with the model from the role spec (agent:model).",
+  "claude": {
+    "bin": ["claude"],
+    "headless": ["-p", "--output-format", "text"],
+    "model_args": ["--model", "{model}"],
+    "modes": {
+      "readonly": ["--disallowedTools", "Edit,Write,MultiEdit,NotebookEdit,Task,Agent"],
+      "exec": ["--allowedTools", "Bash,Read,Grep,Glob", "--disallowedTools", "Edit,Write,MultiEdit,NotebookEdit,Task,Agent"],
+      "write": ["--dangerously-skip-permissions", "--disallowedTools", "Task,Agent"]
+    },
+    "yolo": ["--dangerously-skip-permissions"],
+    "yolo_env": {}
+  },
+  "codex": {
+    "bin": ["codex"],
+    "headless": ["exec", "--skip-git-repo-check"],
+    "model_args": ["-m", "{model}"],
+    "modes": {
+      "readonly": ["--sandbox", "read-only"],
+      "exec": ["--full-auto"],
+      "write": ["--full-auto"]
+    },
+    "yolo": ["--dangerously-bypass-approvals-and-sandbox"],
+    "yolo_env": {}
+  },
+  "opencode": {
+    "bin": ["opencode"],
+    "headless": ["run"],
+    "model_args": ["-m", "{model}"],
+    "modes": {
+      "readonly": [],
+      "exec": [],
+      "write": []
+    },
+    "yolo": [],
+    "yolo_env": {"OPENCODE_CONFIG_CONTENT": "{\"permission\":{\"edit\":\"allow\",\"bash\":\"allow\",\"webfetch\":\"allow\"}}"}
+  },
+  "cursor": {
+    "bin": ["agent", "cursor-agent"],
+    "headless": ["-p", "--output-format", "text"],
+    "model_args": ["--model", "{model}"],
+    "modes": {
+      "readonly": ["--mode=ask"],
+      "exec": ["--force"],
+      "write": ["--force"]
+    },
+    "yolo": ["--force"],
+    "yolo_env": {}
+  }
+}

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Hook entrypoint used by Claude Code, Codex, Cursor and the opencode plugin.
+# Usage: sog-hook guard|prompt --host claude|codex|cursor|opencode   (payload on stdin)
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do
+  dir="$(cd -P "$(dirname "$src")" && pwd)"; src="$(readlink "$src")"
+  [[ "$src" != /* ]] && src="$dir/$src"
+done
+export SOG_HOME="${SOG_HOME:-$(cd -P "$(dirname "$src")/.." && pwd)}"
+PY="${SOG_PYTHON:-$(command -v python3 || command -v python)}"
+if [ -z "$PY" ]; then cat >/dev/null; exit 0; fi   # fail open if python is missing
+exec "$PY" "$SOG_HOME/lib/sog/hookio.py" "$@"
