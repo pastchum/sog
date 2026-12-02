@@ -258,6 +258,13 @@ Reply with ONLY the new markdown bullet list, nothing else."""
     if not apply:
         print(c("\n(dry run) re-run with --apply to write these into AGENTS.md", "dim"))
         return
+    write_learned(rules)
+    return
+
+
+def write_learned(rules: str):
+    agents_md = SOG_HOME / "AGENTS.md"
+    current = agents_md.read_text()
     block = f"{LEARNED_BEGIN}\n{rules}\n{LEARNED_END}"
     if LEARNED_BEGIN in current:
         pre, rest = current.split(LEARNED_BEGIN, 1)

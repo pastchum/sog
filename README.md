@@ -11,6 +11,7 @@ delegate    `sog explore` / `sog fanout` / `sog agent`, workers launched over th
 verify      `sog verify`: a smart model plans checks, cheap models run them, the smart model judges
 pr xray     `sog xray 123`: local HTML page (why/how/who/diagrams/pictures/regressions/tests/impact + 2-line TL;DR)
 halstead    `sog halstead src/` · `sog halstead --diff`
+review      SessionEnd hook reviews each session in the background → `sog todo` = ranked list of what to change
 complaints  prompt hook logs your complaints → `sog complaints distill --apply` → rules in AGENTS.md
 ```
 
@@ -154,6 +155,21 @@ sog complaints              # list        sog complaints stats
 sog complaints distill      # proposed rules (dry run)
 sog complaints distill --apply && sog install && sog sync   # rules → AGENTS.md → every agent, every machine
 ```
+
+## Session reviews
+
+```bash
+sog review                      # latest session: metrics + reviewer findings with evidence
+sog review --batch --since 7d --no-llm   # free sweep: tokens, cache, bloat, retries, delegation
+sog reviews stats               # aggregate numbers across reviewed sessions
+sog todo                        # ranked, deduped to-do built from the reviews · `sog todo done 2`
+sog reviews distill --apply     # recurring findings → AGENTS.md learned rules
+```
+In Claude Code, `sog install` wires a `SessionEnd` hook that reviews sessions with at least
+`SOG_REVIEW_MIN_CALLS` tool calls in a detached process, and rebuilds the to-do after every
+`SOG_TODO_EVERY` reviews. A `SessionStart` hook shows you a one-line notice when a new list is ready. It
+never enters the model's context. Turn it off with `SOG_REVIEW_AUTO=0`. Set `SOG_REVIEW_NOTIFY=1` for macOS
+notifications, and `SOG_REVIEWER=claude:sonnet` for cheaper reviews.
 
 ## Sync across machines
 

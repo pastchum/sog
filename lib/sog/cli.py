@@ -24,6 +24,8 @@ delegate    sog explore "question" [-c file[:10-80]]...        read-only worker,
 verify      sog verify [-m "what the change should do"] [--base REF|--staged]   smart plans, fast agents check
 pr          sog xray [PR#|url] [-R owner/repo] [--no-verify] [--shot URL]...  visual PR report
 metrics     sog halstead [paths...] | sog halstead --diff [BASE]
+review      sog review [SESSION|--last] [--no-llm] [--batch --since 7d]   score a session, say what to do better
+            sog reviews [list|stats|distill --apply]   sog todo [--refresh] [done N]   ranked improvements
 complaints  sog complain "text" [--what "decision"] | sog complaints [list|stats|distill --apply]
 setup       sog install [--hosts ...] | sog uninstall | sog sync | sog config
 """
@@ -166,6 +168,60 @@ def main(argv=None) -> int:
         p.add_argument("--max-delta", type=float, help="exit 1 if total volume grows more than this")
         a = p.parse_args(rest)
         return halstead.cmd_halstead(a.paths, a.diff, a.head, a.json, a.top, a.max_delta)
+
+    # ---------------------------------------------------------------- session reviews
+    if cmd == "review":
+        import review
+        p = argparse.ArgumentParser(prog="sog review")
+        p.add_argument("session", nargs="?", help="session id (prefix ok) or transcript path; default: latest")
+        p.add_argument("--host", choices=["claude", "codex"])
+        p.add_argument("--last", action="store_true", help="the most recent session (default)")
+        p.add_argument("--no-llm", action="store_true", help="metrics and automatic flags only, no model call")
+        p.add_argument("--force", action="store_true", help="re-review even if already reviewed")
+        p.add_argument("--reviewer", help="role or agent:model (default SOG_REVIEWER, else smart)")
+        p.add_argument("--batch", action="store_true", help="review every session in --since")
+        p.add_argument("--since", default="7d")
+        p.add_argument("--limit", type=int, default=50)
+        p.add_argument("--min-calls", type=int, default=15)
+        p.add_argument("--hook", metavar="HOST", help="(hooks) SessionEnd: review in the background")
+        p.add_argument("--quiet", action="store_true")
+        p.add_argument("--json", action="store_true")
+        a = p.parse_args(rest)
+        if a.hook:
+            return review.cmd_hook(a.hook)
+        if a.batch:
+            return review.cmd_batch(a.host, a.since, a.limit, not a.no_llm, a.min_calls)
+        if a.quiet:
+            h, path = review.find_session(a.session, a.host)
+            review.review(h, path, not a.no_llm, a.force, a.reviewer, quiet=True)
+            return 0
+        return review.cmd_review(a.session, a.host, not a.no_llm, a.force, a.reviewer, a.json)
+    if cmd == "reviews":
+        import review
+        sub = rest[0] if rest and not rest[0].startswith("-") else "list"
+        rest2 = rest[1:] if rest and not rest[0].startswith("-") else rest
+        p = argparse.ArgumentParser(prog=f"sog reviews {sub}")
+        p.add_argument("--since")
+        p.add_argument("--limit", type=int, default=40)
+        p.add_argument("--apply", action="store_true")
+        a = p.parse_args(rest2)
+        if sub == "stats":
+            return review.cmd_stats(a.since)
+        if sub == "distill":
+            return review.cmd_distill(a.since, a.apply)
+        return review.cmd_list(a.since, a.limit)
+    if cmd == "todo":
+        import review
+        p = argparse.ArgumentParser(prog="sog todo")
+        p.add_argument("args", nargs="*", help="`done N [N...]` to tick items off")
+        p.add_argument("--refresh", action="store_true", help="rebuild the list from recent reviews now")
+        p.add_argument("--since", default="30d")
+        p.add_argument("--no-llm", action="store_true")
+        p.add_argument("--hook", metavar="HOST", help="(hooks) SessionStart: announce a new list once")
+        a = p.parse_args(rest)
+        if a.hook:
+            return review.cmd_todo_hook(a.hook)
+        return review.cmd_todo(a.args, a.refresh, a.since, a.no_llm)
 
     # ---------------------------------------------------------------- complaints
     if cmd == "complain":

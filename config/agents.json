@@ -1,9 +1,11 @@
 {
-  "_doc": "How sog launches each coding agent headless. Edit flags here when a CLI changes; nothing else in sog hardcodes them. modes: readonly = may read/search only; exec = may run commands but must not edit; write = may edit. yolo = flags for `sog yolo <agent>` interactive sessions. {model} in model_args is replaced with the model from the role spec (agent:model).",
+  "_doc": "read_dir_args: flags that let a worker read the directory holding an offloaded brief ({dir}). prompt_prefix: tokens placed right before the prompt. How sog launches each coding agent headless. Edit flags here when a CLI changes; nothing else in sog hardcodes them. modes: readonly = may read/search only; exec = may run commands but must not edit; write = may edit. yolo = flags for `sog yolo <agent>` interactive sessions. {model} in model_args is replaced with the model from the role spec (agent:model).",
   "claude": {
     "bin": ["claude"],
     "headless": ["-p", "--output-format", "text"],
     "model_args": ["--model", "{model}"],
+    "prompt_prefix": ["--"],
+    "read_dir_args": ["--add-dir", "{dir}"],
     "modes": {
       "readonly": ["--disallowedTools", "Edit,Write,MultiEdit,NotebookEdit,Task,Agent"],
       "exec": ["--allowedTools", "Bash,Read,Grep,Glob", "--disallowedTools", "Edit,Write,MultiEdit,NotebookEdit,Task,Agent"],

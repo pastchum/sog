@@ -49,12 +49,17 @@ def find_bin(agent: str) -> str:
     die(f"{agent} CLI not found on PATH (tried: {', '.join(adapters()[agent]['bin'])})")
 
 
-def build_cmd(agent: str, model: str, mode: str, prompt: str) -> list[str]:
+def build_cmd(agent: str, model: str, mode: str, prompt: str, read_dir: str | None = None) -> list[str]:
     a = adapters()[agent]
     cmd = [find_bin(agent), *a.get("headless", [])]
+    if read_dir:  # the brief lives outside the worker's cwd; let it read there
+        cmd += [x.replace("{dir}", read_dir) for x in a.get("read_dir_args", [])]
     if model:
         cmd += [x.replace("{model}", model) for x in a.get("model_args", [])]
     cmd += a.get("modes", {}).get(mode, [])
+    # e.g. claude's --disallowedTools takes a variable number of values and would swallow
+    # a trailing prompt; "--" ends option parsing so the prompt stays a prompt
+    cmd += a.get("prompt_prefix", [])
     cmd.append(prompt)
     return cmd
 
@@ -69,7 +74,9 @@ def run_agent(spec: str, prompt: str, mode: str = "readonly", cwd: str | None = 
     brief_path = runs / f"{stamp}.brief.md"
     brief_path.write_text(prompt)
 
+    read_dir = None
     if len(prompt) > INLINE_LIMIT:
+        read_dir = str(runs)
         prompt = (f"Your full brief is in the file {brief_path} ({len(prompt)} chars). "
                   f"Read the whole file first, then do exactly what it asks. "
                   f"Your final message is returned verbatim to the caller.")
@@ -77,7 +84,7 @@ def run_agent(spec: str, prompt: str, mode: str = "readonly", cwd: str | None = 
     env = dict(os.environ)
     env["SOG_CHILD"] = "1"          # hooks: don't log the child's prompt as a complaint
     env["SOG_ROLE"] = label
-    cmd = build_cmd(agent, model, mode, prompt)
+    cmd = build_cmd(agent, model, mode, prompt, read_dir)
     started = time.time()
     try:
         p = subprocess.run(cmd, cwd=cwd, env=env, text=True, capture_output=True,

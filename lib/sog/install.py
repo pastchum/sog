@@ -55,6 +55,11 @@ def hook_cmd(event: str, host: str) -> str:
     return f"{shlex.quote(str(HOOK))} {event} --host {host}"
 
 
+def sog_cmd(args: str) -> str:
+    """A hook that runs the sog CLI directly. The trailing marker lets reinstall/uninstall find it."""
+    return f"{shlex.quote(str(SOG_HOME / 'bin' / 'sog'))} {args}  # {MARK}"
+
+
 def backup(p: Path):
     if p.exists() and not DRY:
         b = p.with_name(p.name + f".sog-bak-{STAMP}")
@@ -145,7 +150,7 @@ def claude_hooks(install: bool, block_subagents: bool):
     p = HOME / ".claude" / "settings.json"
     s = read_json(p)
     hooks = s.setdefault("hooks", {})
-    for ev in ("PreToolUse", "UserPromptSubmit"):
+    for ev in ("PreToolUse", "UserPromptSubmit", "SessionEnd", "SessionStart"):
         hooks[ev] = _strip_ours(hooks.get(ev, []))
     perms = s.setdefault("permissions", {})
     deny = [d for d in perms.get("deny", []) if d not in ("Task", "Agent")]
@@ -153,6 +158,9 @@ def claude_hooks(install: bool, block_subagents: bool):
         hooks["PreToolUse"].append({"matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit",
                                     "hooks": [{"type": "command", "command": hook_cmd("guard", "claude"), "timeout": 15}]})
         hooks["UserPromptSubmit"].append({"hooks": [{"type": "command", "command": hook_cmd("prompt", "claude"), "timeout": 15}]})
+        # session reviews: review in the background when a session ends, announce the to-do list on start
+        hooks["SessionEnd"].append({"hooks": [{"type": "command", "command": sog_cmd("review --hook claude"), "timeout": 20}]})
+        hooks["SessionStart"].append({"matcher": "startup", "hooks": [{"type": "command", "command": sog_cmd("todo --hook claude"), "timeout": 10}]})
         if block_subagents:
             deny += ["Task", "Agent"]
     perms["deny"] = deny
