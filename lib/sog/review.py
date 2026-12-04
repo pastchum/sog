@@ -42,6 +42,14 @@ EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch"}
 SUBAGENT_TOOLS = {"Task", "Agent"}
 SHELL_TOOLS = {"Bash", "shell", "exec_command", "exec", "local_shell", "container.exec", "run_terminal_cmd"}
 
+# how a transcript started by sog itself (a worker, reviewer, verify planner…) begins. Newer sog tags every
+# worker prompt with agents.WORKER_TAG; the phrases catch transcripts from before the tag existed.
+WORKER_MARKERS = ("[sog-worker]", "You are a worker launched by another coding agent",
+                  "Your full brief is in the file", "You are the verification director",
+                  "You are a verification worker", "You directed verification of a code change",
+                  "You are reviewing one finished coding-agent session",
+                  'You maintain the "Learned rules" section', "You turn many coding-agent session reviews")
+
 SYSTEM_PREFIXES = ("<system-reminder>", "<command-", "<local-command", "<environment_context>",
                    "<system_instruction>", "<user_instructions>", "<permissions", "# AGENTS.md",
                    "[Request interrupted", "Caveat:", "<task-notification>", "<turn_aborted>")
@@ -81,9 +89,15 @@ def find_session(spec: str | None, host: str | None) -> tuple[str, Path]:
         # most recent session other than the one we are being run from
         me = os.environ.get("CLAUDE_SESSION_ID") or os.environ.get("CODEX_SESSION_ID") or ""
         for h, p in sessions:
-            if not me or me not in p.name:
-                return h, p
-        return sessions[0]
+            if me and me in p.name:
+                continue
+            try:
+                if is_worker(parse(h, p)):
+                    continue
+            except Exception:
+                continue
+            return h, p
+        die("no non-worker session found")
     for h, p in sessions:
         if spec in p.name:
             return h, p
@@ -135,6 +149,12 @@ class Session:
         self.sidechain_msgs = 0
         self.subagent_files = 0
         self.lines = 0
+
+
+def is_worker(s: "Session") -> bool:
+    """True when sog launched this session as a worker; those are reviewed as part of their parent, not alone."""
+    first = s.prompts[0]["text"][:400] if s.prompts else ""
+    return any(m in first for m in WORKER_MARKERS)
 
 
 def parse(host: str, path: Path) -> Session:
@@ -421,7 +441,7 @@ def metrics(s: Session) -> dict:
         "registry_checks": kinds.get("registry", 0), "adhoc_scripts": kinds.get("adhoc-script", 0),
         "edits": kinds.get("edit", 0), "tests": kinds.get("test", 0),
         "corrections": [{"prompt": p["i"], "text": _short(p["text"], 200)} for p in corrections],
-        "transcript_lines": s.lines,
+        "transcript_lines": s.lines, "sog_worker": is_worker(s),
     }
 
 
@@ -650,7 +670,7 @@ def _append_summary(rec: dict):
             "tool_calls": m["tool_calls"], "tokens": m["tokens"], "cache_hit_rate": m["cache_hit_rate"],
             "peak_context": m["peak_context"], "compactions": m["compactions"], "errors": m["errors"],
             "edits": m["edits"], "sog_verify": m["sog_verify"], "sog_delegations": m["sog_delegations"],
-            "builtin_subagents": m["builtin_subagents"], "flags": [f["finding"] for f in rec["flags"]],
+            "builtin_subagents": m["builtin_subagents"], "sog_worker": m.get("sog_worker", False), "flags": [f["finding"] for f in rec["flags"]],
             "scores": rv.get("scores"), "summary": rv.get("summary"),
             "findings": [{k: f.get(k) for k in ("category", "severity", "better")} for f in rv.get("findings", [])],
             "proposed_rules": rv.get("proposed_rules", []), "user_prompt_tips": rv.get("user_prompt_tips", [])}
@@ -731,7 +751,7 @@ def cmd_hook(host: str) -> int:
         s = parse(host, Path(tp))
     except Exception:
         return 0
-    if len(s.calls) < cfg_int("SOG_REVIEW_MIN_CALLS", 15):
+    if len(s.calls) < cfg_int("SOG_REVIEW_MIN_CALLS", 15) or is_worker(s):
         return 0
     log = ensure_dir(REVIEW_DIR) / "hook.log"
     with log.open("a") as lf:
@@ -754,7 +774,7 @@ def cmd_batch(host: str | None, since: str | None, limit: int, use_llm: bool, mi
         except Exception as e:
             eprint(f"skip {p}: {e}")
             continue
-        if len(s.calls) < min_calls:
+        if len(s.calls) < min_calls or is_worker(s):
             continue
         rec = review(h, p, use_llm, force=False, quiet=True)
         m = rec["metrics"]
@@ -776,6 +796,7 @@ def load_reviews(since: str | None = None) -> list[dict]:
             except Exception:
                 continue
             latest[f"{r.get('host')}-{r.get('session')}"] = r   # last review of a session wins
+    latest = {k: r for k, r in latest.items() if not r.get("sog_worker")}
     out = []
     for r in latest.values():
         try:

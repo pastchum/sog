@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -40,7 +41,64 @@ def test_hints(cwd: str) -> str:
     return "\n".join(hints) or "(no test tooling detected)"
 
 
-def plan_prompt(diff: str, files: str, task: str, hints: str, n: int) -> str:
+# diffs up to this size go inline; bigger ones are written to a file the director greps
+DIFF_INLINE = 30_000
+
+
+HUNK_RX = re.compile(r"^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@ ?(.*)$")
+
+
+def hunk_index(diff: str) -> str:
+    """One line per hunk: file, @@ range, enclosing symbol, +/- counts.
+
+    Hunk bodies are consumed by the line counts in their @@ header, so content lines that
+    happen to start with '--- ' or '+++ ' (SQL comments, markdown rules) are never taken for headers.
+    """
+    out, cur, old_left, new_left = [], "", 0, 0
+    entry = None
+    for line in diff.splitlines():
+        if old_left > 0 or new_left > 0:          # inside a hunk body
+            tag = line[:1]
+            if tag == "+":
+                new_left -= 1; entry[2] += 1
+            elif tag == "-":
+                old_left -= 1; entry[3] += 1
+            elif tag == "\\":                     # "\ No newline at end of file"
+                pass
+            else:
+                old_left -= 1; new_left -= 1
+            continue
+        if line.startswith("diff --git "):
+            m = re.match(r"diff --git a/(.+?) b/(.+)$", line)
+            cur = m.group(2) if m else line[11:]
+        elif line.startswith("+++ ") and line[4:] != "/dev/null":
+            cur = line[6:] if line.startswith("+++ b/") else line[4:]
+        elif line.startswith("--- ") and line[4:] != "/dev/null" and not cur:
+            cur = line[6:] if line.startswith("--- a/") else line[4:]
+        elif line.startswith("+++ /dev/null"):
+            cur = cur + " (deleted)" if cur and not cur.endswith("(deleted)") else cur
+        else:
+            m = HUNK_RX.match(line)
+            if m:
+                old_left = int(m.group(1)) if m.group(1) is not None else 1
+                new_left = int(m.group(2)) if m.group(2) is not None else 1
+                rng = line.split("@@")[1].strip()
+                entry = [cur, f"{rng} {m.group(3).strip()[:60]}".strip(), 0, 0]
+                out.append(entry)
+    rows = [f"{f}  {h}  (+{p}/-{m})" for f, h, p, m in out]
+    return "\n".join(rows[:300]) + (f"\n… {len(rows) - 300} more hunks" if len(rows) > 300 else "")
+
+
+def diff_section(diff: str, diff_path: str | None) -> str:
+    if len(diff) <= DIFF_INLINE or not diff_path:
+        return f"Diff:\n```diff\n{truncate(diff, 150_000)}\n```"
+    return (f"The diff is {len(diff):,} chars, so it is NOT inline. Full diff: {diff_path}\n"
+            f"Do not read that file whole. Use the hunk index below to pick what matters, then grep or read "
+            f"only those parts of the diff file (or the changed files themselves) with line ranges.\n\n"
+            f"Hunk index (file  @@ range  enclosing symbol  (+added/-removed)):\n{hunk_index(diff)}")
+
+
+def plan_prompt(diff: str, files: str, task: str, hints: str, n: int, diff_path: str | None = None) -> str:
     return f"""You are the verification director. Another agent made the change below. Your job is NOT
 to review style. Design at most {n} small, concrete checks that will catch real breakage. Each check
 will be handed to a separate, much weaker model that can run shell commands and read files but cannot
@@ -60,10 +118,7 @@ Repo tooling:
 Changed files:
 {files}
 
-Diff:
-```diff
-{truncate(diff, 150_000)}
-```
+{diff_section(diff, diff_path)}
 
 Reply with ONLY JSON:
 {{"checks": [{{"id": "c1", "title": "short", "kind": "behaviour|regression|test|edge",
@@ -109,10 +164,17 @@ Reply with ONLY JSON:
 
 
 def run_pipeline(diff: str, files: str, task: str, cwd: str, n: int | None = None,
-                 smart: str = "smart", fast: str = "fast", judge: bool = True, log=print) -> dict:
+                 smart: str = "smart", fast: str = "fast", judge: bool = True, log=print,
+                 out_dir: Path | None = None) -> dict:
     n = n or cfg_int("SOG_VERIFY_CHECKS", 6)
-    log(c(f"→ director ({smart}) planning up to {n} checks…", "dim"))
-    _, out = run_agent(smart, plan_prompt(diff, files, task, test_hints(cwd), n), "readonly", cwd, label="verify-plan")
+    out_dir = ensure_dir(out_dir or STATE_DIR / "verify" / f"{repo_slug(cwd)}-{now_ts()}")
+    diff_path = out_dir / "change.diff"
+    diff_path.write_text(diff)
+    big = len(diff) > DIFF_INLINE
+    log(c(f"→ director ({smart}) planning up to {n} checks"
+          + (f" (diff {len(diff) // 1000}k chars → hunk index + {diff_path.name})" if big else "") + "…", "dim"))
+    _, out = run_agent(smart, plan_prompt(diff, files, task, test_hints(cwd), n, str(diff_path)), "readonly", cwd,
+                       label="verify-plan", read_dir=str(out_dir) if big else None)
     plan = (extract_json(out) or {}).get("checks") if isinstance(extract_json(out), dict) else None
     if not plan:
         return {"error": "director returned no checks", "raw": out[:4000], "checks": [], "results": []}
@@ -181,8 +243,8 @@ def cmd_verify(base: str | None, staged: bool, task: str, n: int | None, smart: 
         print("sog verify: no changes to verify.")
         return 0
     log = (lambda *a: print(*a, file=sys.stderr)) if as_json else print
-    rep = run_pipeline(diff, files, task, root, n, smart, fast, judge, log)
     out = ensure_dir(STATE_DIR / "verify" / f"{repo_slug()}-{now_ts()}")
+    rep = run_pipeline(diff, files, task, root, n, smart, fast, judge, log, out_dir=out)
     (out / "report.json").write_text(json.dumps(rep, indent=2))
     md = to_markdown(rep, label)
     (out / "report.md").write_text(md)
