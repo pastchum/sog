@@ -84,12 +84,23 @@ def do_prompt(host: str, payload: dict) -> int:
     import complain
     prompt = payload.get("prompt") or payload.get("text") or ""
     context = ""
+    user_msg = ""
     if prompt and not os.environ.get("SOG_CHILD"):
         context = complain.maybe_log_from_hook(host, payload, prompt) or ""
+        try:
+            import brief
+            bctx, user_msg = brief.check(payload, prompt, _cwd(payload))
+            context = "\n\n".join(x for x in (context, bctx) if x)
+        except Exception:
+            ensure_dir(STATE_DIR)
+            with (STATE_DIR / "hook-errors.log").open("a") as f:
+                f.write(f"--- brief {host}\n{traceback.format_exc()}\n")
     if host in ("claude", "codex"):
         if context:
-            print(json.dumps({"hookSpecificOutput": {
-                "hookEventName": "UserPromptSubmit", "additionalContext": context}}))
+            out = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": context}}
+            if user_msg:
+                out["systemMessage"] = user_msg
+            print(json.dumps(out))
         return 0
     if host == "cursor":
         print(json.dumps({"continue": True}))
