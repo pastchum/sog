@@ -29,6 +29,24 @@ These apply in every repo, for every agent and every model. Repo-level AGENTS.md
 ## PR reviews
 - To review or explain a PR, run `sog xray <PR>` and work from its report.
 
+## Show the change (every change, every PR)
+- Capture the "before" first: build or run the base commit in a separate `git worktree` before you edit,
+  or capture it from the PR's target branch. Keep all evidence in `.context/evidence/`.
+- UI change (anything a user can see: web, iOS/Android, desktop, CLI/TUI output): take before and after
+  screenshots of every changed screen or state. When the change moves or animates (transitions, flows,
+  loading, gestures), also record a short video or GIF of each. Web: `npx playwright screenshot` or a
+  Playwright script with `recordVideo`; iOS Simulator: `xcrun simctl io booted screenshot|recordVideo`;
+  CLI: paste the terminal output. Use the same viewport, data and theme for both.
+- Benchmark or optimisation change (speed, memory, size, startup, queries, render time): run the same
+  benchmark on base and on the change, on the same machine, at least 3 runs each, and report a table:
+  `| Metric | Before | After | Change |` with units, the change as % (and ×), plus the command you ran
+  and the run count. Report regressions in the same table; never drop a metric that got worse.
+- Put this evidence in the PR body (a "Before / After" section) and in your final report. Images and
+  videos: upload them to the PR (GitHub attachments) or pass `--shot URL` to `sog xray`. If you cannot
+  upload, list the file paths and say so; never describe a screenshot you did not take.
+- Pure refactors, docs, tests and config with no visible or measurable effect need neither; say which
+  applies in one line.
+
 ## Learned rules (from your complaints)
 <!-- sog:learned:begin -->
 - After a sog guard or permission block, do not run any variant of the command. Report the exact command and why you needed it, then stop. Run it again only after the user approves that exact command; an answer about scope or direction does not count as approval.
