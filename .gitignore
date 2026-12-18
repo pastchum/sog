@@ -4,5 +4,6 @@ __pycache__/
 # per-machine / runtime state lives outside the repo (~/.local/state/sog, ~/.config/sog)
 vendor/
 # personal session telemetry and complaints: keep local, never publish
-data/reviews/
-data/complaints/*.jsonl
+data/
+# local agent evidence/scratch
+.context/

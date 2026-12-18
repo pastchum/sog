@@ -277,10 +277,10 @@ def sync(rest) -> int:
     g = ["git", "-C", str(SOG_HOME)]
     if subprocess.run(g + ["remote"], text=True, capture_output=True).stdout.strip() == "":
         die("the sog repo has no git remote yet. Push it somewhere first (e.g. a private GitHub repo).")
-    subprocess.run(g + ["add", "data", "scripts", "AGENTS.md", "skills"], check=False)
+    subprocess.run(g + ["add", "scripts", "AGENTS.md", "skills"], check=False)
     if subprocess.run(g + ["diff", "--cached", "--quiet"]).returncode != 0:
-        from common import HOSTNAME
-        subprocess.run(g + ["commit", "-q", "-m", f"sog sync from {HOSTNAME}"], check=False)
+        # no hostname: the repo may be public
+        subprocess.run(g + ["commit", "-q", "-m", "sog sync"], check=False)
     if subprocess.run(g + ["pull", "-q", "--rebase", "--autostash"]).returncode != 0:
         die("pull failed — resolve in the sog repo, then run `sog sync` again")
     code = subprocess.run(g + ["push", "-q"]).returncode
