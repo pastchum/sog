@@ -7,3 +7,5 @@ vendor/
 data/
 # local agent evidence/scratch
 .context/
+# your learned rules (from sog complaints/reviews distill): personal, never publish
+learned/

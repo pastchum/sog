@@ -15,6 +15,15 @@ SOG_HOME = Path(os.environ.get("SOG_HOME") or Path(__file__).resolve().parents[2
 STATE_DIR = Path(os.environ.get("SOG_STATE") or
                  Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "sog")
 DATA_DIR = Path(os.environ.get("SOG_DATA") or SOG_HOME / "data")
+LEARNED_FILE = SOG_HOME / "learned" / "rules.md"  # personal, gitignored; installed next to AGENTS.md
+LEARNED_HEADING = "## Learned rules (from your complaints)"
+
+
+def read_learned() -> str:
+    """The learned-rule bullets, or '' if none yet."""
+    if not LEARNED_FILE.exists():
+        return ""
+    return "\n".join(l for l in LEARNED_FILE.read_text().splitlines() if l.strip() != LEARNED_HEADING).strip()
 USER_CONFIG = Path(os.environ.get("SOG_CONFIG") or
                    Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "sog" / "config.env")
 HOSTNAME = re.sub(r"[^A-Za-z0-9_.-]", "_", socket.gethostname().split(".")[0] or "host")

@@ -4,6 +4,7 @@ What it touches (only for hosts you select):
   ~/.local/bin/sog                          symlink to the CLI
   skills    -> ~/.claude/skills, ~/.codex/skills + ~/.agents/skills, ~/.config/opencode/skills, ~/.cursor/skills
   rules     -> ~/.claude/CLAUDE.md (@import), ~/.codex/AGENTS.md, ~/.config/opencode/AGENTS.md (managed block)
+               AGENTS.md plus learned/rules.md (personal, gitignored) when it exists
   hooks     -> ~/.claude/settings.json, ~/.codex/hooks.json, ~/.cursor/hooks.json,
                ~/.config/opencode/plugins/sog.js
 Every JSON file is backed up once per run (<file>.sog-bak-<timestamp>) before it is changed.
@@ -20,7 +21,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import SOG_HOME, USER_CONFIG, which  # noqa: E402
+from common import LEARNED_FILE, LEARNED_HEADING, SOG_HOME, USER_CONFIG, read_learned, which  # noqa: E402
 
 HOME = Path.home()
 HOOK = SOG_HOME / "bin" / "sog-hook"
@@ -130,7 +131,17 @@ def set_block(p: Path, body: str | None):
 
 
 def agents_md_text() -> str:
-    return (SOG_HOME / "AGENTS.md").read_text().strip()
+    """Shared AGENTS.md plus this machine's gitignored learned rules."""
+    text = (SOG_HOME / "AGENTS.md").read_text().strip()
+    learned = read_learned()
+    return f"{text}\n\n{LEARNED_HEADING}\n{learned}" if learned else text
+
+
+def claude_imports() -> str:
+    lines = [f"@{SOG_HOME / 'AGENTS.md'}"]
+    if LEARNED_FILE.exists():
+        lines.append(f"@{LEARNED_FILE}")
+    return "\n\n".join(lines)
 
 
 # ---------------------------------------------------------------- hook config per host
@@ -295,7 +306,7 @@ def main(argv=None) -> int:
     rules = agents_md_text() if install else None
     for h in hosts:
         if h == "claude":
-            set_block(HOME / ".claude" / "CLAUDE.md", f"@{SOG_HOME / 'AGENTS.md'}" if install else None)
+            set_block(HOME / ".claude" / "CLAUDE.md", claude_imports() if install else None)
         elif h == "codex":
             set_block(HOME / ".codex" / "AGENTS.md", rules)
         elif h == "opencode":

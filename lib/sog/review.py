@@ -857,14 +857,13 @@ def cmd_stats(since: str | None) -> int:
 
 def cmd_distill(since: str | None, apply: bool) -> int:
     from agents import run_agent
-    from complain import LEARNED_BEGIN, LEARNED_END, write_learned
-    from common import SOG_HOME
+    from complain import write_learned
+    from common import LEARNED_FILE, read_learned
     rs = [r for r in load_reviews(since) if r.get("findings") or r.get("proposed_rules")]
     if not rs:
         print("No model-reviewed sessions to distill. Run `sog review` without --no-llm first.")
         return 0
-    current = (SOG_HOME / "AGENTS.md").read_text()
-    existing = current.split(LEARNED_BEGIN, 1)[-1].split(LEARNED_END, 1)[0].strip() if LEARNED_BEGIN in current else ""
+    existing = read_learned()
     body = []
     for r in rs[-80:]:
         body.append(f"- session {r['session'][:8]} ({r.get('repo')}): {r.get('summary') or ''}\n"
@@ -891,7 +890,7 @@ Reply with ONLY the new markdown bullet list, nothing else."""
     if apply:
         write_learned(rules)
     else:
-        print(c("\n(dry run) re-run with --apply to write these into AGENTS.md", "dim"))
+        print(c(f"\n(dry run) re-run with --apply to write these into {LEARNED_FILE}", "dim"))
     return 0
 
 
