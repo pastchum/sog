@@ -12,7 +12,7 @@ verify      `sog verify`: a smart model plans checks, cheap models run them, the
 pr xray     `sog xray 123`: local HTML page (why/how/who/diagrams/pictures/regressions/tests/impact + 2-line TL;DR)
 halstead    `sog halstead src/` · `sog halstead --diff`
 review      SessionEnd hook reviews each session in the background → `sog todo` = ranked list of what to change
-complaints  prompt hook logs your complaints → `sog complaints distill --apply` → rules in AGENTS.md
+complaints  prompt hook logs your complaints → `sog complaints distill --apply` → rules in learned/rules.md (gitignored)
 ```
 
 ## Install (every machine)
@@ -153,7 +153,7 @@ told to add one sentence naming the decision it made.
 ```bash
 sog complaints              # list        sog complaints stats
 sog complaints distill      # proposed rules (dry run)
-sog complaints distill --apply && sog install && sog sync   # rules → AGENTS.md → every agent, every machine
+sog complaints distill --apply && sog install   # rules → learned/rules.md → every agent on this machine
 ```
 
 ## Session reviews
@@ -190,5 +190,6 @@ scripts/                  global script registry
 templates/xray.html       PR report page
 hooks/opencode-sog.js     opencode plugin template
 data/complaints/          synced complaint logs
-AGENTS.md                 global rules + learned rules
+AGENTS.md                 global rules (shared)
+learned/rules.md          your learned rules (gitignored, per machine; installed next to AGENTS.md)
 ```

@@ -29,7 +29,7 @@ automatically (`/complain …`, `complain: …`, or messages that read like comp
 sog complaints                 # recent list
 sog complaints --since 7d --repo myrepo
 sog complaints stats           # by agent, repo, phrase
-sog complaints distill         # smart model proposes rules for AGENTS.md (dry run)
-sog complaints distill --apply # writes them into the "Learned rules" section
-sog sync                       # commit + push so every machine gets them
+sog complaints distill         # smart model proposes learned rules (dry run)
+sog complaints distill --apply # writes $SOG_HOME/learned/rules.md (gitignored)
+sog install                    # load them into every agent on this machine
 ```

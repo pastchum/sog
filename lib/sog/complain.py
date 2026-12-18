@@ -14,8 +14,8 @@ import uuid
 from collections import Counter
 from pathlib import Path
 
-from common import (DATA_DIR, HOSTNAME, SOG_HOME, c, config, ensure_dir, git, git_branch,
-                    git_root, iso_now, truncate)
+from common import (DATA_DIR, HOSTNAME, LEARNED_FILE, LEARNED_HEADING, SOG_HOME, c, config, ensure_dir,
+                    git, git_branch, git_root, iso_now, read_learned, truncate)
 
 COMPLAINT_DIR = DATA_DIR / "complaints"
 EXPLICIT = re.compile(r"^\s*(/complain\b|complain\s*:|#complain\b)", re.I)
@@ -218,8 +218,6 @@ def cmd_stats():
             print(f"  {v:4d}  {k}")
 
 
-LEARNED_BEGIN = "<!-- sog:learned:begin -->"
-LEARNED_END = "<!-- sog:learned:end -->"
 
 
 def cmd_distill(apply: bool, since: str | None):
@@ -228,9 +226,7 @@ def cmd_distill(apply: bool, since: str | None):
     if not recs:
         print("No complaints to distill.")
         return
-    agents_md = SOG_HOME / "AGENTS.md"
-    current = agents_md.read_text()
-    existing = current.split(LEARNED_BEGIN, 1)[-1].split(LEARNED_END, 1)[0].strip() if LEARNED_BEGIN in current else ""
+    existing = read_learned()
     lines = []
     for r in recs[-200:]:
         lines.append(f"- [{r['id']}] ({r.get('agent')}, {r.get('repo')}) user said: {truncate(r['prompt'], 500, 'cut')}"
@@ -256,21 +252,13 @@ Reply with ONLY the new markdown bullet list, nothing else."""
         raise SystemExit(f"sog: distill got no rules back:\n{out}")
     print(rules)
     if not apply:
-        print(c("\n(dry run) re-run with --apply to write these into AGENTS.md", "dim"))
+        print(c(f"\n(dry run) re-run with --apply to write these into {LEARNED_FILE}", "dim"))
         return
     write_learned(rules)
     return
 
 
 def write_learned(rules: str):
-    agents_md = SOG_HOME / "AGENTS.md"
-    current = agents_md.read_text()
-    block = f"{LEARNED_BEGIN}\n{rules}\n{LEARNED_END}"
-    if LEARNED_BEGIN in current:
-        pre, rest = current.split(LEARNED_BEGIN, 1)
-        post = rest.split(LEARNED_END, 1)[1] if LEARNED_END in rest else ""
-        current = pre + block + post
-    else:
-        current = current.rstrip() + "\n\n## Learned rules (from your complaints)\n" + block + "\n"
-    agents_md.write_text(current)
-    print(c(f"\nWrote {agents_md}. Run `sog install` to refresh copies, `sog sync` to share.", "green"))
+    ensure_dir(LEARNED_FILE.parent)
+    LEARNED_FILE.write_text(f"{LEARNED_HEADING}\n{rules.strip()}\n")
+    print(c(f"\nWrote {LEARNED_FILE} (gitignored, this machine only). Run `sog install` to load it into your agents.", "green"))
