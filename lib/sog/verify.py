@@ -9,8 +9,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
+import time
 from pathlib import Path
 
 from agents import run_agent, run_many
@@ -227,6 +229,7 @@ def cmd_verify(base: str | None, staged: bool, task: str, n: int | None, smart: 
     root = git_root()
     if not root:
         raise SystemExit("sog verify: not in a git repo")
+    started = int(time.time())
     if staged:
         diff, files, label = git("diff", "--cached"), git("diff", "--cached", "--stat"), "staged changes"
     else:
@@ -248,6 +251,11 @@ def cmd_verify(base: str | None, staged: bool, task: str, n: int | None, smart: 
     (out / "report.json").write_text(json.dumps(rep, indent=2))
     md = to_markdown(rep, label)
     (out / "report.md").write_text(md)
+    if not rep.get("error"):
+        # read by hooks/require-verify.sh; mtime = when the diff was taken, so edits made mid-run don't count
+        marker = out / "verified_repo"
+        marker.write_text(root + "\n")
+        os.utime(marker, (started, started))
     if as_json:
         print(json.dumps(rep, indent=2))
     else:

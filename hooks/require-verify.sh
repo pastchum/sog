@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse(Bash): block `git commit` when no `sog verify` ran for this repo after the last edit.
-# shortcut: matches the repo by its path in the verify-judge brief, and misses `git -C <dir> commit`.
+# Matches the repo by the verified_repo file each finished run writes; the verdict is not checked.
+# shortcut: misses `git -C <dir> commit`, fix if agents start using it.
 in=$(cat)
 cmd=$(jq -r '.tool_input.command // ""' <<<"$in")
 grep -qE '(^|[;&|(] *)git( -c [^ ]+)* commit\b' <<<"$cmd" || exit 0
@@ -16,8 +17,9 @@ while IFS= read -r f; do
 done < <(git -C "$top" diff --name-only HEAD 2>/dev/null; git -C "$top" ls-files --others --exclude-standard)
 [ "$newest_edit" -eq 0 ] && exit 0
 
-runs="${SOG_RUNS_DIR:-$HOME/.local/state/sog/runs}"
-last_verify=$(grep -lF "$top" "$runs"/*-verify-judge-*.brief.md 2>/dev/null | xargs ls -t 2>/dev/null | head -1)
+state="${SOG_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/sog}"
+# grep -r, not a glob: run folders are named after the repo, and * skips dot-folders such as .sog-<time>.
+last_verify=$(grep -rlxF --null --include=verified_repo "$top" "$state/verify" 2>/dev/null | xargs -0 ls -t 2>/dev/null | head -1)
 if [ -n "$last_verify" ] && [ "$(stat -f %m "$last_verify")" -ge "$newest_edit" ]; then
   exit 0
 fi
