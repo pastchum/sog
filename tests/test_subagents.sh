@@ -24,7 +24,8 @@ SOG_SUBAGENT_SKILLS="" typed p6 review-pr; check "$(spawn "$(p p6)")" deny "blan
 called ../../evil review-pr; check "$(spawn "$(p ../../evil)")" deny "bad session id"
 check "$(find "$tmp" -name evil)" "" "no path traversal"
 check "$(spawn 'not json')" deny "malformed payload"
-check "$(SOG_PYTHON=/nonexistent spawn "$(p p1)")" "exit 127" "bad SOG_PYTHON"
+# bash 3.2 (stock macOS) exits 126 here, newer bash 127
+check "$(SOG_PYTHON=/nonexistent spawn "$(p p1)" | sed 's/126/127/')" "exit 127" "bad SOG_PYTHON"
 check "$(PATH=/nonexistent /bin/bash "$hook" subagent </dev/null >/dev/null 2>&1; echo $?)" 2 "python missing blocks"
 printf '\xff' > "$SOG_CONFIG"; check "$(spawn "$(p p0)")" "exit 2" "a crash blocks"; rm "$SOG_CONFIG"
 
