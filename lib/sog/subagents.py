@@ -26,9 +26,14 @@ def _grant_file(payload: dict) -> Path | None:
     return GRANTS / sid if isinstance(sid, str) and re.fullmatch(r"[\w-]+", sid) else None
 
 
+# How a background subagent reaches the prompt hook: its finish notice, or its report.
+SUBAGENT_REPORT = re.compile(r'<task-notification>|(Another Claude session sent a message:\s*)?'
+                             r'<agent-message from="[^"]*">\s*\[Subagent hand-back\]')
+
+
 def end_on_new_prompt(payload: dict) -> None:
     grant = _grant_file(payload)
-    if grant and not str(payload.get("prompt", "")).startswith("<task-notification>"):
+    if grant and not SUBAGENT_REPORT.match(str(payload.get("prompt", ""))):
         grant.unlink(missing_ok=True)
 
 
