@@ -5,7 +5,7 @@ description: Launch other agents as CLI processes (sog explore / sog fanout / so
 
 # Delegate over the CLI, not with subagents
 
-Built-in subagents are off. Launch workers as separate CLI processes instead. You choose exactly what
+Built-in subagents are off, except while a skill listed in `SOG_SUBAGENT_SKILLS` runs. Launch workers as separate CLI processes instead. You choose exactly what
 context they get and which model runs them, and only their final answer comes back into your context.
 
 ## Pick the command

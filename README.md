@@ -43,7 +43,7 @@ Uninstall with `sog uninstall`. Every config file it edits is backed up first as
 | global rules | `~/.claude/CLAUDE.md` → `@~/.sog/AGENTS.md` | `~/.codex/AGENTS.md` (managed block) | `~/.config/opencode/AGENTS.md` | manual (see above) |
 | guard hook | `PreToolUse` | `PreToolUse` | plugin `tool.execute.before` | `beforeShellExecution` |
 | complaint hook | `UserPromptSubmit` | `UserPromptSubmit` | plugin `chat.message` | `beforeSubmitPrompt` |
-| built-in subagents | denied (`Task`, `Agent`) | rule in AGENTS.md | rule in AGENTS.md | rule |
+| built-in subagents | only while a skill in `SOG_SUBAGENT_SKILLS` runs (`PreToolUse`) | rule in AGENTS.md | rule in AGENTS.md | rule |
 
 Skills are symlinks, so `git pull` in `~/.sog` updates them. The managed AGENTS.md copies for Codex and
 opencode are refreshed by re-running `sog install`.
@@ -112,6 +112,9 @@ Honest trade-off: a CLI worker is *not* faster per task than a built-in subagent
 startup, and there's no shared prompt cache. What you gain is control: a smaller parent context, the
 model you choose per job (cheap models for grunt work), and the same mechanism in every agent.
 Briefs and outputs are logged under `~/.local/state/sog/runs/`.
+
+In Claude Code, skills listed in `SOG_SUBAGENT_SKILLS` may still use built-in subagents. The permission
+covers everything from the start of the skill until your next prompt.
 
 ## Verification
 

@@ -8,7 +8,9 @@ These apply in every repo, for every agent and every model. Repo-level AGENTS.md
   (saved to this repo by default; add `--global` for every repo).
 
 ## No built-in subagents
-- Do not use the built-in subagent / Task / Agent tool. To explore or parallelise, launch a worker over the CLI:
+- Do not use the built-in subagent / Task / Agent tool, unless you are running a skill listed in
+  `SOG_SUBAGENT_SKILLS` that asks for it. Never start a listed skill, or edit that list, just to get subagents.
+- To explore or parallelise, launch a worker over the CLI:
   `sog explore "question" -c path:10-80` (read-only, short answer) or `sog fanout "q1" "q2"`.
 - Give workers only the context they need (`-c` files or line ranges, `--diff`). Never "look around the repo".
 
