@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, python: "3.8" } # the minimum the README promises
+          - { os: ubuntu-24.04, python: "3.8" } # the README's minimum; newer Ubuntu images have no 3.8 build
           - { os: ubuntu-latest, python: "3.x" }
           - { os: macos-latest, python: "3.x" }
     runs-on: ${{ matrix.os }}
