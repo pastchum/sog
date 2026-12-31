@@ -8,7 +8,8 @@ for r in app app-v1 .dot; do
 done
 fail=0
 check() { # expected exit, repo, description
-  jq -n --arg d "$tmp/$2" '{cwd:$d,tool_input:{command:"git add f && git commit -m x"}}' | "$hook" 2>/dev/null; code=$?
+  # run from inside the repo, as the agent's hooks do
+  (cd "$tmp/$2" && jq -n --arg d "$tmp/$2" '{cwd:$d,tool_input:{command:"git add f && git commit -m x"}}' | "$hook" 2>/dev/null); code=$?
   if [ "$code" != "$1" ]; then echo "FAIL: $3 (exit $code, wanted $1)"; fail=1; fi
 }
 # Runs the real cmd_verify with the agents stubbed out. $2: pipeline result, $3: file "edited" mid-run.

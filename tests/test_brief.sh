@@ -2,7 +2,7 @@
 # First-prompt brief: fires once per session, only under SOG_BRIEF_PATHS, only for missing items.
 here="$(cd "$(dirname "$0")" && pwd)"; hook="$here/../bin/sog-hook"
 st=$(mktemp -d); ws=$(mktemp -d)
-mkdir -p "$ws/w/repo" && git -C "$ws/w/repo" init -q && git -C "$ws/w/repo" commit -q --allow-empty -m init
+mkdir -p "$ws/w/repo" && git -C "$ws/w/repo" init -q && git -C "$ws/w/repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
 unset SOG_CHILD SOG_BRIEF   # sog workers set SOG_CHILD, which silences prompt hooks on purpose
 mkdir -p "$ws/other/repo2" "$ws/w/empty" && git -C "$ws/other/repo2" init -q && git -C "$ws/w/empty" init -q
 export SOG_STATE="$st" SOG_DATA="$st/data" SOG_BRIEF_PATHS="$ws/nope:$ws/w:$ws/other" SOG_COMPLAIN_DETECT=0
