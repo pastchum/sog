@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
+import secrets
+import shutil
 import subprocess
 import sys
 
@@ -273,20 +276,66 @@ def main(argv=None) -> int:
 
 
 def sync(rest) -> int:
-    """Commit complaints/scripts/learned rules and pull+push the sog repo."""
+    """Commit scripts/AGENTS.md/skills on main, pull main, and open or update this machine's PR."""
     g = ["git", "-C", str(SOG_HOME)]
-    if subprocess.run(g + ["remote"], text=True, capture_output=True).stdout.strip() == "":
+
+    def out(*a) -> str:
+        return subprocess.run(g + list(a), text=True, capture_output=True).stdout.strip()
+
+    if not out("remote"):
         die("the sog repo has no git remote yet. Push it somewhere first (e.g. a private GitHub repo).")
+    if not shutil.which("gh"):
+        die("sog sync opens a PR with the GitHub CLI; install `gh` and run `gh auth login`")
+    origin = out("remote", "get-url", "origin")
+    m = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$", origin)
+    if not m:
+        die(f"sog sync opens PRs on GitHub, but origin is {origin or 'not set'}")
+    repo = m.group(1)  # pin PRs to origin; in a fork gh would otherwise target the parent repo
+    if out("branch", "--show-current") != "main":
+        die("sog sync only runs on main, so unfinished branch work never lands in its PR. "
+            f"In {SOG_HOME}, finish any rebase in progress or run `git switch main` first")
     subprocess.run(g + ["add", "scripts", "AGENTS.md", "skills"], check=False)
     if subprocess.run(g + ["diff", "--cached", "--quiet"]).returncode != 0:
         # no hostname: the repo may be public
         subprocess.run(g + ["commit", "-q", "-m", "sog sync"], check=False)
-    if subprocess.run(g + ["pull", "-q", "--rebase", "--autostash"]).returncode != 0:
-        die("pull failed — resolve in the sog repo, then run `sog sync` again")
-    code = subprocess.run(g + ["push", "-q"]).returncode
-    if code == 0:
-        print("sog: synced. Run `sog install` if skills or AGENTS.md changed.")
-    return code
+    if subprocess.run(g + ["pull", "-q", "--rebase", "--autostash", "origin", "main"]).returncode != 0:
+        die(f"pull failed — in {SOG_HOME}, resolve any conflicts and run `git rebase --continue`, then `sog sync` again")
+    unmerged = out("log", "--format=%s", "origin/main..HEAD").splitlines()
+    if not unmerged:
+        print("sog: up to date with main. Run `sog install` if skills or AGENTS.md changed.")
+        return 0
+    if len(unmerged) > 1 and set(unmerged) == {"sog sync"}:
+        # One commit has the same patch as a squash merge of the PR, so the next rebase drops it cleanly.
+        subprocess.run(g + ["reset", "-q", "--soft",
+                            out("commit-tree", "HEAD^{tree}", "-p", "origin/main", "-m", "sog sync")], check=True)
+    machine = out("config", "sog.machine")
+    if not machine:  # random, not the hostname; per machine so two machines never overwrite each other's PR
+        machine = secrets.token_hex(4)
+        subprocess.run(g + ["config", "sog.machine", machine], check=True)
+    branch = f"sog-sync/{machine}"
+    if not out("ls-remote", "origin", f"refs/heads/{branch}"):
+        # GitHub deleted the branch after a merge; a leftover tracking ref would make the lease fail
+        subprocess.run(g + ["update-ref", "-d", f"refs/remotes/origin/{branch}"], check=False)
+    # Rebased commits are not a fast-forward; the lease refuses if someone else changed the PR branch.
+    if subprocess.run(g + ["push", "-q", "--force-with-lease", "origin", f"HEAD:refs/heads/{branch}"]).returncode != 0:
+        die(f"push to {branch} failed. If its PR was edited on GitHub, merge it, delete the branch, "
+            "then run `sog sync` again")
+
+    def gh(*a) -> str:
+        r = subprocess.run(["gh", *a, "--repo", repo], cwd=SOG_HOME, text=True, capture_output=True)
+        if r.returncode != 0:
+            die(f"gh {a[0]} {a[1]} failed: {r.stderr.strip()}")
+        return r.stdout.strip()
+
+    url = gh("pr", "list", "--head", branch, "--base", "main", "--state", "open", "--json", "url", "-q", ".[0].url")
+    if url:
+        print(f"sog: updated {url}")
+    else:
+        url = gh("pr", "create", "--base", "main", "--head", branch, "--title", "sog sync",
+                 "--body", "Scripts, skills and AGENTS.md changes from `sog sync`.")
+        print(f"sog: opened {url}")
+    print("After it merges, run `sog sync` again, and `sog install` if skills or AGENTS.md changed.")
+    return 0
 
 
 if __name__ == "__main__":

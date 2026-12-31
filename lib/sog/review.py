@@ -15,7 +15,7 @@ Two layers:
    concrete findings with a "do this instead" and candidate AGENTS.md rules.
 
 Full reviews: $STATE/reviews/<host>-<id>.{json,md} (local).
-One summary line per review: $SOG_HOME/data/reviews/<machine>.jsonl (synced).
+One summary line per review: $SOG_HOME/data/reviews/<machine>.jsonl (gitignored).
 """
 from __future__ import annotations
 
