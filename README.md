@@ -177,10 +177,11 @@ notifications, and `SOG_REVIEWER=claude:sonnet` for cheaper reviews.
 ## Sync across machines
 
 ```bash
-sog sync     # commits data/complaints, scripts, AGENTS.md, skills; pull --rebase; push
+sog sync     # on main: commits scripts, AGENTS.md, skills; pulls main; opens or updates a PR (needs `gh`)
 ```
-Complaint files are per machine, so syncs never conflict. Unlock state, logs and run transcripts stay local
-(`~/.local/state/sog`).
+Sync never pushes to main. Each machine gets its own `sog-sync/<random id>` branch; after its PR merges, run
+`sog sync` again on every machine. Complaints, reviews and learned rules stay local (gitignored), as do unlock
+state, logs and run transcripts (`~/.local/state/sog`).
 
 ## Layout
 
@@ -192,7 +193,7 @@ skills/                   SKILL.md per feature (Agent Skills standard)
 scripts/                  global script registry
 templates/xray.html       PR report page
 hooks/opencode-sog.js     opencode plugin template
-data/complaints/          synced complaint logs
+data/complaints/          complaint logs (gitignored, per machine)
 AGENTS.md                 global rules (shared)
 learned/rules.md          your learned rules (gitignored, per machine; installed next to AGENTS.md)
 ```

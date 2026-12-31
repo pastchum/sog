@@ -1,7 +1,7 @@
 """Complaints about agent decisions: catch, store, review, and turn into rules.
 
-Storage: $SOG_HOME/data/complaints/<hostname>.jsonl  (one file per machine so
-`sog sync` across machines never conflicts). Append-only; amendments are extra
+Storage: $SOG_HOME/data/complaints/<hostname>.jsonl  (one file per machine,
+gitignored: `sog sync` never publishes it). Append-only; amendments are extra
 lines with the same id.
 """
 from __future__ import annotations
