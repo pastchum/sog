@@ -161,7 +161,7 @@ def claude_hooks(install: bool, block_subagents: bool):
     p = HOME / ".claude" / "settings.json"
     s = read_json(p)
     hooks = s.setdefault("hooks", {})
-    for ev in ("PreToolUse", "UserPromptSubmit", "SessionEnd", "SessionStart"):
+    for ev in ("PreToolUse", "UserPromptSubmit", "UserPromptExpansion", "SessionEnd", "SessionStart"):
         hooks[ev] = _strip_ours(hooks.get(ev, []))
     perms = s.setdefault("permissions", {})
     deny = [d for d in perms.get("deny", []) if d not in ("Task", "Agent")]
@@ -173,7 +173,12 @@ def claude_hooks(install: bool, block_subagents: bool):
         hooks["SessionEnd"].append({"hooks": [{"type": "command", "command": sog_cmd("review --hook claude"), "timeout": 20}]})
         hooks["SessionStart"].append({"matcher": "startup", "hooks": [{"type": "command", "command": sog_cmd("todo --hook claude"), "timeout": 10}]})
         if block_subagents:
-            deny += ["Task", "Agent"]
+            # a hook, not a deny rule: a deny rule can't make an exception for SOG_SUBAGENT_SKILLS
+            skill = {"type": "command", "command": hook_cmd("skill", "claude"), "timeout": 15}
+            hooks["UserPromptExpansion"].append({"hooks": [skill]})
+            hooks["PreToolUse"].append({"matcher": "Skill", "hooks": [skill]})
+            hooks["PreToolUse"].append({"matcher": "Agent|Task", "hooks": [
+                {"type": "command", "command": hook_cmd("subagent", "claude"), "timeout": 15}]})
     perms["deny"] = deny
     if not perms["deny"]:
         perms.pop("deny")
@@ -185,7 +190,7 @@ def claude_hooks(install: bool, block_subagents: bool):
     if not hooks:
         s.pop("hooks")
     write_json(p, s)
-    say(f"  {'wired' if install else 'unwired'} hooks in {p}" + (" (+ built-in subagents denied)" if install and block_subagents else ""))
+    say(f"  {'wired' if install else 'unwired'} hooks in {p}" + (" (+ built-in subagents limited to SOG_SUBAGENT_SKILLS)" if install and block_subagents else ""))
 
 
 def codex_hooks(install: bool):
@@ -269,7 +274,7 @@ def main(argv=None) -> int:
     ap.add_argument("--hosts", help=f"comma list of {','.join(ALL_HOSTS)} (default: the ones found on this machine)")
     ap.add_argument("--uninstall", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--allow-subagents", action="store_true", help="don't deny Claude Code's built-in Task/Agent tool")
+    ap.add_argument("--allow-subagents", action="store_true", help="don't limit Claude Code's built-in Task/Agent tool to SOG_SUBAGENT_SKILLS")
     ap.add_argument("--no-hooks", action="store_true")
     ap.add_argument("--bin-dir", default=str(HOME / ".local" / "bin"))
     a = ap.parse_args(argv)

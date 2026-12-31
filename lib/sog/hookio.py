@@ -2,9 +2,12 @@
 
     sog-hook guard  --host claude|codex|cursor|opencode   (before a tool runs)
     sog-hook prompt --host claude|codex|cursor|opencode   (when the user submits a prompt)
+    sog-hook skill    --host claude                       (when a skill starts)
+    sog-hook subagent --host claude                       (before a built-in subagent starts)
 
 Reads the host's JSON payload on stdin and answers in that host's format.
 Fails open (lets the action through) if sog itself crashes, and logs why.
+Exception: `subagent` fails closed, because it replaces a permission deny rule.
 """
 from __future__ import annotations
 
@@ -80,8 +83,22 @@ def do_guard(host: str, payload: dict) -> int:
     return 2
 
 
+def do_subagent(payload: dict) -> int:
+    import subagents
+    msg = subagents.deny_reason(payload)
+    if msg:
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": msg}}))
+    return 0
+
+
 def do_prompt(host: str, payload: dict) -> int:
     import complain
+    if host == "claude":
+        import subagents
+        subagents.end_on_new_prompt(payload)
     prompt = payload.get("prompt") or payload.get("text") or ""
     context = ""
     user_msg = ""
@@ -125,6 +142,12 @@ def main(argv: list[str]) -> int:
             return do_guard(host, payload)
         if event == "prompt":
             return do_prompt(host, payload)
+        if event == "skill":
+            import subagents
+            subagents.record(payload)
+            return 0
+        if event == "subagent":
+            return do_subagent(payload)
         print(f"sog-hook: unknown event {event!r}", file=sys.stderr)
         return 0
     except Exception:
@@ -134,6 +157,9 @@ def main(argv: list[str]) -> int:
                 f.write(f"--- {event} {host}\n{traceback.format_exc()}\n")
         except Exception:
             pass
+        if event == "subagent":
+            print("sog: the subagent check crashed, so subagents are blocked. See hook-errors.log.", file=sys.stderr)
+            return 2
         if host == "cursor" and event == "prompt":
             print(json.dumps({"continue": True}))
         return 0

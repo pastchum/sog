@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Hook entrypoint used by Claude Code, Codex, Cursor and the opencode plugin.
-# Usage: sog-hook guard|prompt --host claude|codex|cursor|opencode   (payload on stdin)
+# Usage: sog-hook guard|prompt|skill|subagent --host claude|codex|cursor|opencode   (payload on stdin)
 src="${BASH_SOURCE[0]}"
 while [ -L "$src" ]; do
   dir="$(cd -P "$(dirname "$src")" && pwd)"; src="$(readlink "$src")"
@@ -8,5 +8,9 @@ while [ -L "$src" ]; do
 done
 export SOG_HOME="${SOG_HOME:-$(cd -P "$(dirname "$src")/.." && pwd)}"
 PY="${SOG_PYTHON:-$(command -v python3 || command -v python)}"
-if [ -z "$PY" ]; then cat >/dev/null; exit 0; fi   # fail open if python is missing
+if [ -z "$PY" ]; then   # python is missing: fail open, except for the subagent block
+  cat >/dev/null
+  [ "${1:-}" = subagent ] && { echo "sog: python not found, so subagents are blocked" >&2; exit 2; }
+  exit 0
+fi
 exec "$PY" "$SOG_HOME/lib/sog/hookio.py" "$@"
