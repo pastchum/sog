@@ -277,7 +277,8 @@ def main(argv=None) -> int:
 
 def sync(rest) -> int:
     """Commit scripts/AGENTS.md/skills on main, pull main, and open or update this machine's PR."""
-    g = ["git", "-C", str(SOG_HOME)]
+    # without user.email git would build one from the hostname, and the repo may be public
+    g = ["git", "-C", str(SOG_HOME), "-c", "user.useConfigOnly=true"]
 
     def out(*a) -> str:
         return subprocess.run(g + list(a), text=True, capture_output=True).stdout.strip()
@@ -294,10 +295,13 @@ def sync(rest) -> int:
     if out("branch", "--show-current") != "main":
         die("sog sync only runs on main, so unfinished branch work never lands in its PR. "
             f"In {SOG_HOME}, finish any rebase in progress or run `git switch main` first")
+    if not (out("var", "GIT_AUTHOR_IDENT") and out("var", "GIT_COMMITTER_IDENT")):
+        die("git has no name or email for your commits. Set them with `git config --global user.name` and `user.email`")
     subprocess.run(g + ["add", "scripts", "AGENTS.md", "skills"], check=False)
     if subprocess.run(g + ["diff", "--cached", "--quiet"]).returncode != 0:
         # no hostname: the repo may be public
-        subprocess.run(g + ["commit", "-q", "-m", "sog sync"], check=False)
+        if subprocess.run(g + ["commit", "-q", "-m", "sog sync"]).returncode != 0:
+            die("commit failed, nothing was sent")
     if subprocess.run(g + ["pull", "-q", "--rebase", "--autostash", "origin", "main"]).returncode != 0:
         die(f"pull failed — in {SOG_HOME}, resolve any conflicts and run `git rebase --continue`, then `sog sync` again")
     unmerged = out("log", "--format=%s", "origin/main..HEAD").splitlines()

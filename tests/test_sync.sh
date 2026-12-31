@@ -4,6 +4,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)"
 export SOG_HOME="$tmp/home" SOG_STATE="$tmp/state" SOG_CONFIG="$tmp/config.env" FAKE="$tmp"
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1
+unset EMAIL GIT_AUTHOR_EMAIL GIT_COMMITTER_EMAIL
 git config --global user.name t; git config --global user.email t@example.invalid
 fail=0
 check() { if [ "$1" != "$2" ]; then echo "FAIL: $3 (got: $1, want: $2)"; fail=1; fi; }
@@ -39,6 +40,10 @@ ahead() { git rev-list --count origin/main..HEAD; }
 
 before="$(main)"
 echo 1 > scripts/a
+printf '#!/bin/sh\nexit 1\n' > .git/hooks/pre-commit; chmod +x .git/hooks/pre-commit
+has "$(sync)" "commit failed" "stops when the commit fails"
+check "$(pr)" "" "a failed commit sends nothing"
+rm .git/hooks/pre-commit
 has "$(sync)" "opened https://github.com/t/sog/pull/1" "first sync opens a PR"
 check "$(main)" "$before" "sync leaves main alone"
 check "$(git -C "$server" show "$(pr):scripts/a")" 1 "the PR has the change"
@@ -49,6 +54,13 @@ check "$(pr | grep -Ec '^sog-sync/[0-9a-f]{8}$')" 1 "random branch id"
 check "$( (pr; cat "$tmp/gh.log"; git log --format=%B "$before"..HEAD) | grep -cF -- "$host")" 0 "no hostname in the PR"
 
 echo 2 > scripts/a
+# main moves on, so without the check the rebase would rewrite the unmerged sync with a hostname email
+git -C "$server" commit -q --allow-empty -m "main moves on"
+head="$(git rev-parse HEAD)"; sent="$(git -C "$server" rev-parse "$(pr)")"
+git config --global --unset user.email
+has "$(sync)" "no name or email" "stops without a git email"
+check "$(git rev-parse HEAD) $(git -C "$server" rev-parse "$(pr)")" "$head $sent" "changes and sends nothing without a git email"
+git config --global user.email t@example.invalid
 has "$(sync)" "updated https://github.com/t/sog/pull/1" "second sync updates the open PR"
 check "$(git -C "$server" show "$(pr):scripts/a")" 2 "the open PR has the second change"
 check "$(grep -c '^pr create' "$tmp/gh.log")" 1 "no second PR"
